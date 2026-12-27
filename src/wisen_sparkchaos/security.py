@@ -5,7 +5,7 @@ from __future__ import annotations
 import importlib
 import json
 import re
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 import yaml
@@ -114,6 +114,7 @@ def contained(root: Path, candidate: str | Path) -> Path:
     """Resolve ``candidate`` below ``root``; reject traversal and symlinks that lead outside."""
     base = root.resolve()
     target = (base / candidate).resolve()
-    if target == base or not target.is_relative_to(base):
+    foreign = not base.drive and PureWindowsPath(candidate).drive  # "C:/x" is an ordinary name outside Windows
+    if foreign or target == base or not target.is_relative_to(base):
         raise ConfigurationError(f"path {str(candidate)!r} is outside {base}")
     return target

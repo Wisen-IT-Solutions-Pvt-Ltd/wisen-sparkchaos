@@ -1,7 +1,7 @@
 # Implementation status
 
 Version 0.1.0, 27 December 2026. "Tested" means that automated tests ran and passed on the maintainers' machine. The GitHub Actions workflows first ran on
-27 December 2026: Spark 4.0, Spark 3.5, the examples and Windows passed; some Linux unit tests failed and are being fixed.
+27 December 2026: Spark 4.0, Spark 3.5, the examples and Windows passed; one path test failed on Linux and macOS and was fixed afterwards.
 
 ## Working and tested
 
