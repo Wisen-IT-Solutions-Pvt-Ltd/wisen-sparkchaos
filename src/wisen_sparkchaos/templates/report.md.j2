@@ -1,0 +1,36 @@
+# {{ title }}
+
+{{ results|length }} experiment(s): {{ counts.passed }} passed, {{ counts.failed }} failed, {{ counts.inconclusive }} inconclusive.
+Resilience score: {{ score.overall|human if score.overall is not none else "not available" }}, covering {{ (score.coverage * 100)|round|int }}% of the categories.
+{% for r in results %}
+
+## {{ r.name }}: {{ r.verdict }}
+
+`{{ r.id }}`, procedure {{ r.phase }}{% if r.reason %}: {{ r.reason|cell }}{% endif %}
+
+
+| Hypothesis | Outcome | Expected | Observed | Note |
+|---|---|---|---|---|
+{% for h in r.hypotheses %}
+| {{ h.name|cell }} | {{ h.outcome }} | {{ h.expected|cell }} | {{ h.observed|cell }} | {{ h.reason|cell }} |
+{% endfor %}
+{% for f in r.fault_fidelity %}
+
+Fault `{{ f.fault }}` ({{ f.category }}). {{ f.mechanism }}. Fidelity: {{ f.fidelity }}.
+{% endfor %}
+{% if r.findings %}
+
+| Severity | Rule | Finding | What to do |
+|---|---|---|---|
+{% for f in r.findings %}
+| {{ f.severity }} | {{ f.rule_id }} | {{ f.name|cell }}: {{ f.message|cell }} | {{ f.remediation|cell }} |
+{% endfor %}
+{% endif %}
+
+Cleanup: {% if r.cleanup.complete %}complete, {{ r.cleanup.actions|length }} action(s) verified.{% else %}INCOMPLETE: {{ r.cleanup.checklist()|join("; ") }}{% endif %}
+
+{% endfor %}
+
+## Untested categories
+
+{{ score.untested|join(", ")|replace("_", " ") or "none" }}

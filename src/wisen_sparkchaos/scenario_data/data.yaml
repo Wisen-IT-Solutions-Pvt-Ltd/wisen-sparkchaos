@@ -1,0 +1,126 @@
+null-injection:
+  title: Required values are null
+  purpose: Find out whether the job detects nulls in a column that should not have any.
+  instrumentation: ctx.source("input", df)
+  fault: {type: data_corruption, columns: [amount], corruption_types: [null_injection], fraction: 0.05}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: Sums change silently if nothing validates the input.
+invalid-timestamps:
+  title: Timestamps are out of range or malformed
+  purpose: Check parsing and partitioning by date.
+  instrumentation: ctx.source("input", df)
+  fault: {type: data_corruption, columns: [event_time], corruption_types: [invalid_timestamp], fraction: 0.05}
+  hypothesis: {job_completes: true}
+  observations: Unexpected partitions, or errors in ANSI mode.
+numeric-overflow:
+  title: Values at the limit of the type
+  purpose: Check aggregations for overflow.
+  instrumentation: ctx.source("input", df)
+  fault: {type: data_corruption, columns: [quantity], corruption_types: [numeric_overflow], fraction: 0.05}
+  hypothesis: {job_completes: true}
+  observations: An ARITHMETIC_OVERFLOW error in ANSI mode, wrapped values otherwise.
+malformed-json-payload:
+  title: JSON strings are broken
+  purpose: Check from_json handling of broken payloads.
+  instrumentation: ctx.source("input", df)
+  fault: {type: data_corruption, columns: [payload], corruption_types: [malformed_json, truncated_value], fraction: 0.05}
+  hypothesis: {job_completes: true}
+  observations: Null structs in permissive mode.
+encoding-damage:
+  title: Text contains replacement characters
+  purpose: Check joins and lookups on text with encoding damage.
+  instrumentation: ctx.source("input", df)
+  fault: {type: data_corruption, columns: [name], corruption_types: [bad_encoding], fraction: 0.05}
+  hypothesis: {job_completes: true}
+  observations: Rows that no longer match in joins.
+unknown-category:
+  title: A new category value appears
+  purpose: Check CASE expressions and dimension lookups for unknown values.
+  instrumentation: ctx.source("input", df)
+  fault: {type: data_corruption, columns: [status], corruption_types: [unexpected_category], fraction: 0.05}
+  hypothesis: {job_completes: true}
+  observations: Rows that drop out of inner joins.
+duplicate-records:
+  title: The input contains duplicates
+  purpose: Check whether the job removes repeated records.
+  instrumentation: ctx.source("input", df)
+  fault: {type: data_corruption, corruption_types: [duplicate_records], fraction: 0.05}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: Equal output only if the job deduplicates.
+missing-records:
+  title: Part of the input is missing
+  purpose: Check for completeness controls such as row count checks.
+  instrumentation: ctx.source("input", df)
+  fault: {type: data_corruption, corruption_types: [missing_records], fraction: 0.05}
+  hypothesis: {fails_with: "(?i)row count|completeness|missing"}
+  observations: The job should refuse to publish incomplete output.
+hot-key-skew:
+  title: One key holds most rows
+  purpose: Measure joins and aggregations with a hot key.
+  instrumentation: ctx.source("input", df)
+  fault: {type: data_skew, column: customer_id, distribution: hot_key, intensity: 0.8}
+  hypothesis: {job_completes: true}
+  observations: One long task, higher spill.
+zipf-skew:
+  title: Keys follow a heavy-tailed distribution
+  purpose: Test with a realistic popularity distribution.
+  instrumentation: ctx.source("input", df)
+  fault: {type: data_skew, column: customer_id, distribution: zipf, intensity: 0.8}
+  hypothesis: {job_completes: true}
+  observations: Several large partitions instead of one.
+null-key-skew:
+  title: Many join keys are null
+  purpose: Check joins that send all null keys to one partition.
+  instrumentation: ctx.source("input", df)
+  fault: {type: data_skew, column: customer_id, distribution: null_keys, intensity: 0.5}
+  hypothesis: {job_completes: true}
+  observations: Outer joins put all null keys into one task.
+column-added:
+  title: The producer adds a column
+  purpose: Check that an additional column does not reach the output.
+  instrumentation: ctx.source("input", df)
+  fault: {type: schema_drift, changes: [{operation: add_column, column: new_field}]}
+  hypothesis: {job_completes: true, schema_preserved: true, output_equivalent: true}
+  observations: SELECT * passes the column on.
+column-dropped:
+  title: The producer drops a column
+  purpose: Check that a missing column stops the job early.
+  instrumentation: ctx.source("input", df)
+  fault: {type: schema_drift, changes: [{operation: drop_column, column: amount}]}
+  hypothesis: {fails_with: "UNRESOLVED_COLUMN|cannot resolve|missing column"}
+  observations: An analysis error before any data is written.
+column-type-changed:
+  title: A number arrives as text
+  purpose: Check implicit casts.
+  instrumentation: ctx.source("input", df)
+  fault: {type: schema_drift, changes: [{operation: change_type, column: amount, target_type: string}]}
+  hypothesis: {job_completes: true, output_equivalent: true, schema_preserved: true}
+  observations: Implicit casts can change the output type.
+columns-reordered:
+  title: Column order changes
+  purpose: Detect code that reads columns by position.
+  instrumentation: ctx.source("input", df)
+  fault: {type: schema_drift, changes: [{operation: reorder_columns}]}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: union() and insertInto() mix up columns, unionByName() does not.
+udf-returns-null:
+  title: A UDF returns null for some rows
+  purpose: Check whether unexpected nulls from a UDF are noticed.
+  instrumentation: ctx.udf("my_udf", fn)
+  fault: {type: udf, udf: my_udf, kind: null_result, failure_mode: persistent, every: 10}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: The job completes with changed output if nothing checks it.
+missing-view:
+  title: A temporary view does not exist
+  purpose: Check the error path of SQL that depends on a view.
+  instrumentation: ctx.view("orders", df)
+  fault: {type: sql_view, view: orders, mode: missing}
+  hypothesis: {fails_with: "TABLE_OR_VIEW_NOT_FOUND|not found"}
+  observations: Spark's own analysis error.
+empty-view:
+  title: An input is empty
+  purpose: Check that an empty input is not published as a valid result.
+  instrumentation: ctx.view("orders", df)
+  fault: {type: sql_view, view: orders, mode: empty}
+  hypothesis: {fails_with: "(?i)empty|no rows"}
+  observations: Many jobs publish an empty result without a warning.

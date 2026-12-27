@@ -1,0 +1,57 @@
+stream-batch-failure:
+  title: A micro-batch fails before the sink writes
+  purpose: Check the restart of a query from its checkpoint.
+  instrumentation: streaming_workload(...)
+  fault: {type: stream, mode: batch_failure, at_batch: 1}
+  hypothesis: {recovers: true, output_equivalent: true, max_duplicate_rows: 0}
+  observations: The restarted query continues with the failed batch.
+stream-sink-failure-after-write:
+  title: The sink writes and then fails
+  purpose: Detect sinks that are not idempotent. foreachBatch gives at-least-once delivery.
+  instrumentation: streaming_workload(..., sink=your_sink)
+  fault: {type: stream, mode: sink_failure_after_write, at_batch: 1}
+  hypothesis: {recovers: true, output_equivalent: true, max_duplicate_rows: 0}
+  observations: An append sink stores the batch twice, a sink keyed by batch_id does not.
+stream-checkpoint-loss:
+  title: The checkpoint is lost
+  purpose: Check what happens when all input is processed again.
+  instrumentation: streaming_workload(..., sink=your_sink)
+  fault: {type: stream, mode: checkpoint_loss, at_batch: 1}
+  hypothesis: {recovers: true, output_equivalent: true, max_duplicate_rows: 0}
+  observations: Batch numbers start at 0 again.
+  limitations: A sink keyed by batch_id is only safe if the same batches form again.
+stream-source-interruption:
+  title: The source delivers nothing for a while
+  purpose: Check that late files are processed after an interruption.
+  instrumentation: streaming_workload(...)
+  fault: {type: stream, mode: source_interruption, at_batch: 1, delay_seconds: 2}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: The second part of the input is processed after the pause.
+stream-duplicate-events:
+  title: Events arrive twice
+  purpose: Check deduplication by event identifier.
+  instrumentation: streaming_workload(...)
+  fault: {type: stream, mode: duplicate_events, fraction: 0.2}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: Equal output only with dropDuplicates or an idempotent sink.
+stream-out-of-order:
+  title: Events arrive in the wrong order
+  purpose: Check event-time logic and watermarks.
+  instrumentation: streaming_workload(...)
+  fault: {type: stream, mode: out_of_order}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: Events behind the watermark are dropped.
+stream-malformed-events:
+  title: Some events are not valid JSON
+  purpose: Check that broken events do not stop the query or enter the output as nulls.
+  instrumentation: streaming_workload(...)
+  fault: {type: stream, mode: malformed_events, fraction: 0.1}
+  hypothesis: {job_completes: true}
+  observations: Null rows in permissive mode.
+stream-input-spike:
+  title: All events arrive at once
+  purpose: Check that one very large micro-batch gives the same result as several small ones.
+  instrumentation: streaming_workload(...)
+  fault: {type: stream, mode: input_spike}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: One batch instead of several.

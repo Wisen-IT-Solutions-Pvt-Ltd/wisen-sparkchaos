@@ -1,0 +1,68 @@
+cpu-contention:
+  title: Other processes use the CPU
+  purpose: Measure how the job behaves with less CPU.
+  instrumentation: none
+  permissions: [allow_environment_faults]
+  fault: {type: resource_pressure, resource: cpu, workers: 2, intensity: 0.8, duration_seconds: 30}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: A longer run time if the job is CPU bound.
+  limitations: Affects the local host only.
+memory-pressure:
+  title: Memory on the driver host is occupied
+  purpose: Check that the job still completes with less free memory on the host.
+  instrumentation: none
+  permissions: [allow_environment_faults]
+  fault: {type: resource_pressure, resource: memory, megabytes: 256, duration_seconds: 30}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: Usually no change. Look at spill and garbage collection metrics.
+  limitations: Does not lower the JVM heap or container limits.
+disk-pressure:
+  title: A large temporary file appears
+  purpose: Check that the job tolerates less free disk space.
+  instrumentation: none
+  permissions: [allow_environment_faults]
+  fault: {type: resource_pressure, resource: disk, megabytes: 256, duration_seconds: 30}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: The file is removed and its absence is verified.
+driver-allocation-failure:
+  title: An allocation on the driver fails
+  purpose: Check the reaction to a MemoryError without using any memory.
+  instrumentation: ctx.boundary("collect-results")
+  fault: {type: interruption, target: collect-results, mode: memory_error}
+  hypothesis: {recovers: true, output_equivalent: true}
+  observations: A MemoryError at the boundary, then a successful restart.
+disk-full-on-write:
+  title: The disk is full during a write
+  purpose: Check the handling of ENOSPC.
+  instrumentation: 'ctx.call("output", write, operation="write")'
+  fault: {type: storage, target: output, mode: disk_full}
+  hypothesis: {recovers: true, output_equivalent: true}
+  observations: OSError with errno ENOSPC, no partial output after recovery.
+reduced-parallelism:
+  title: All shuffles use one partition
+  purpose: Measure the effect of lost parallelism on shuffles.
+  instrumentation: none
+  fault: {type: spark_conf, settings: {spark.sql.shuffle.partitions: "1"}}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: Fewer tasks, longer stages, possibly spill.
+no-broadcast-joins:
+  title: Broadcast joins are not available
+  purpose: Check that the job copes when small tables outgrow the broadcast threshold.
+  instrumentation: none
+  fault: {type: spark_conf, settings: {spark.sql.autoBroadcastJoinThreshold: "-1", spark.sql.adaptive.autoBroadcastJoinThreshold: "-1"}}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: Sort-merge joins and more shuffle data.
+adaptive-execution-off:
+  title: Adaptive query execution is disabled
+  purpose: Show how much the job depends on adaptive optimization.
+  instrumentation: none
+  fault: {type: spark_conf, settings: {spark.sql.adaptive.enabled: "false"}}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: Different plans with the same result.
+session-timezone-change:
+  title: The session time zone differs
+  purpose: Detect date logic that depends on the cluster's time zone.
+  instrumentation: none
+  fault: {type: spark_conf, settings: {spark.sql.session.timeZone: "Asia/Kolkata"}}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: Different output if timestamps are cast to dates in the session time zone.

@@ -1,0 +1,122 @@
+service-unavailable:
+  title: A service refuses connections once
+  purpose: Check the retry of transient connection errors.
+  instrumentation: ctx.call("api", fn)
+  fault: {type: service, target: api, mode: unavailable}
+  hypothesis: {job_completes: true, output_equivalent: true, max_call_attempts: 3}
+  observations: Two attempts with a pause between them.
+service-outage:
+  title: A service stays down for five calls
+  purpose: Find out whether the retry window covers a longer outage.
+  instrumentation: ctx.call("api", fn)
+  fault: {type: service, target: api, mode: unavailable, failures: 5}
+  hypothesis: {recovers: true, output_equivalent: true}
+  observations: Either enough retries or a successful restart.
+service-timeout:
+  title: A call hangs and then times out
+  purpose: Check timeouts and the total time spent on retries.
+  instrumentation: ctx.call("api", fn)
+  fault: {type: service, target: api, mode: timeout, latency_seconds: 2}
+  hypothesis: {job_completes: true, output_equivalent: true, max_recovery_seconds: 30}
+  observations: Recovery time is timeout plus backoff.
+service-slow:
+  title: A service answers slowly
+  purpose: Measure the effect of latency.
+  instrumentation: ctx.call("api", fn)
+  fault: {type: service, target: api, mode: latency, latency_seconds: 3, failures: 3}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: Run time grows with every sequential call.
+rate-limited:
+  title: A service answers 429
+  purpose: Check that rate limiting leads to longer pauses, not to more calls.
+  instrumentation: ctx.call("api", fn)
+  fault: {type: service, target: api, mode: rate_limited, failures: 2}
+  hypothesis: {job_completes: true, output_equivalent: true, max_call_attempts: 4}
+  observations: Growing pauses between the attempts.
+server-error:
+  title: A service answers 503
+  purpose: Check the retry of server errors.
+  instrumentation: ctx.call("api", fn)
+  fault: {type: service, target: api, mode: server_error, failures: 2}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: Success on the third attempt.
+authentication-failure:
+  title: Credentials are rejected
+  purpose: Check that a permanent error is reported at once and not retried.
+  instrumentation: ctx.call("api", fn)
+  fault: {type: service, target: api, mode: auth_failure, failures: 100}
+  hypothesis: {fails_with: "401", max_call_attempts: 1}
+  observations: Exactly one attempt.
+malformed-response:
+  title: A service answers with an HTML error page
+  purpose: Check response validation.
+  instrumentation: ctx.call("api", fn)
+  fault: {type: service, target: api, mode: malformed_response}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: Output changes if the response is used without validation.
+response-lost:
+  title: The request succeeds but its response is lost
+  purpose: Detect retries that repeat a side effect.
+  instrumentation: 'ctx.call("api", fn) and ctx.side_effect(key) inside fn'
+  fault: {type: service, target: api, mode: response_lost}
+  hypothesis: {job_completes: true, max_duplicate_side_effects: 0}
+  observations: A duplicate side effect unless the request carries an idempotency key.
+missing-python-package:
+  title: A Python package is missing
+  purpose: Check that a missing dependency gives a clear error or a fallback.
+  instrumentation: ctx.require("module_name")
+  fault: {type: dependency, target: module_name, mode: missing}
+  hypothesis: {fails_with: "No module named"}
+  observations: ImportError at the start instead of a late failure on the workers.
+storage-read-error:
+  title: A read fails temporarily
+  purpose: Check the retry of transient storage errors.
+  instrumentation: 'ctx.call("input", read, operation="read")'
+  fault: {type: storage, target: input, mode: io_error}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: Two read attempts.
+storage-object-missing:
+  title: An input object does not exist
+  purpose: Check that a missing input is an error, not an empty result.
+  instrumentation: 'ctx.call("input", read, operation="read")'
+  fault: {type: storage, target: input, mode: not_found, failures: 100}
+  hypothesis: {fails_with: "no such file"}
+  observations: FileNotFoundError without retries.
+storage-access-denied:
+  title: Access to storage is denied
+  purpose: Check that a permission error is not retried.
+  instrumentation: 'ctx.call("input", read, operation="read")'
+  fault: {type: storage, target: input, mode: permission_denied, failures: 100}
+  hypothesis: {fails_with: "access denied", max_call_attempts: 1}
+  observations: PermissionError after one attempt.
+write-interrupted:
+  title: The connection drops after a write
+  purpose: Detect writes that are applied twice when they are retried.
+  instrumentation: 'ctx.call("output", write, operation="write")'
+  fault: {type: storage, target: output, mode: interrupted_write}
+  hypothesis: {job_completes: true, output_equivalent: true, max_duplicate_rows: 0}
+  observations: Append writes duplicate rows, overwrites do not.
+network-latency:
+  title: A TCP endpoint becomes slow
+  purpose: Test client timeouts with real sockets.
+  instrumentation: chaos.register_endpoint("db", ChaosProxy(...)), and a client that connects to the proxy
+  permissions: [allow_environment_faults]
+  fault: {type: network, endpoint: db, mode: latency, latency_ms: 500}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: Each response takes longer.
+network-reset:
+  title: TCP connections are reset
+  purpose: Check how the client's connection pool recovers.
+  instrumentation: chaos.register_endpoint("db", ChaosProxy(...)), and a client that connects to the proxy
+  permissions: [allow_environment_faults]
+  fault: {type: network, endpoint: db, mode: reset, duration_seconds: 5}
+  hypothesis: {recovers: true, output_equivalent: true}
+  observations: ConnectionResetError in the client.
+network-blackhole:
+  title: An endpoint accepts connections and never answers
+  purpose: Find calls without a read timeout.
+  instrumentation: chaos.register_endpoint("db", ChaosProxy(...)), and a client that connects to the proxy
+  permissions: [allow_environment_faults]
+  fault: {type: network, endpoint: db, mode: blackhole, duration_seconds: 20}
+  hypothesis: {recovers: true, output_equivalent: true}
+  observations: Without a read timeout the job hangs until the experiment timeout.

@@ -1,0 +1,36 @@
+resume-from-checkpoint:
+  title: A restart reuses a finished intermediate result
+  purpose: Confirm that a restart does not repeat work that was already persisted.
+  instrumentation: 'ctx.checkpoint("clean", build), then ctx.boundary("after-clean")'
+  fault: {type: checkpoint, artifact: clean, boundary: after-clean, mode: intact}
+  hypothesis: {recovers: true, output_equivalent: true}
+  observations: The checkpoint is reported as reused.
+checkpoint-missing:
+  title: The intermediate result is gone at restart
+  purpose: Check that a restart rebuilds a missing artifact.
+  instrumentation: 'ctx.checkpoint("clean", build), then ctx.boundary("after-clean")'
+  fault: {type: checkpoint, artifact: clean, boundary: after-clean, mode: missing}
+  hypothesis: {recovers: true, output_equivalent: true}
+  observations: The checkpoint is built again.
+checkpoint-truncated:
+  title: The intermediate result is damaged
+  purpose: Check that a truncated artifact is detected instead of read.
+  instrumentation: 'your own artifact below ctx.artifacts, or ctx.checkpoint, then ctx.boundary("after-clean")'
+  fault: {type: checkpoint, artifact: clean, boundary: after-clean, mode: truncated}
+  hypothesis: {recovers: true, output_equivalent: true}
+  observations: The checkpoint is rebuilt.
+checkpoint-incomplete:
+  title: The completion marker is missing
+  purpose: Check that an unfinished artifact is not treated as complete.
+  instrumentation: 'your own artifact below ctx.artifacts, or ctx.checkpoint, then ctx.boundary("after-clean")'
+  fault: {type: checkpoint, artifact: clean, boundary: after-clean, mode: incomplete}
+  hypothesis: {recovers: true, output_equivalent: true}
+  observations: The artifact is rebuilt although its data files exist.
+restart-during-outage:
+  title: The restart happens while the outage lasts
+  purpose: Check that repeated restarts bridge an outage of a dependency.
+  instrumentation: ctx.call("api", fn)
+  fault: {type: service, target: api, mode: unavailable, failures: 2}
+  hypothesis: {recovers: true, output_equivalent: true}
+  restart: {max_restarts: 3, delay_seconds: 0.5, withdraw_fault: false}
+  observations: The first restarts fail and a later one succeeds.

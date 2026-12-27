@@ -1,0 +1,13 @@
+{{ title }}
+{{ results|length }} experiment(s): {{ counts.passed }} passed, {{ counts.failed }} failed, {{ counts.inconclusive }} inconclusive
+{% for r in results %}
+
+{{ r.name }}: {{ r.verdict|upper }} ({{ r.phase }}) {{ r.id }}
+{% for h in r.hypotheses %}
+  {{ h.name }}: {{ h.outcome }}; expected {{ h.expected }}, observed {{ h.observed }}{{ "; " ~ h.reason if h.reason }}
+{% endfor %}
+{% for f in r.findings %}
+  [{{ f.severity }}] {{ f.rule_id }} {{ f.name }}: {{ f.message }}
+{% endfor %}
+  cleanup: {{ "complete" if r.cleanup.complete else "INCOMPLETE" }}
+{% endfor %}

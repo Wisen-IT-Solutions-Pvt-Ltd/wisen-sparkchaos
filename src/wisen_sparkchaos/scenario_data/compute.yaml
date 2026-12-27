@@ -1,0 +1,106 @@
+task-transient-failure:
+  title: One task attempt fails
+  purpose: Show that Spark's task retry hides a single failed attempt.
+  instrumentation: none, the returned DataFrame is instrumented
+  fault: {type: task_failure, failure_mode: transient, max_failures: 1}
+  hypothesis: {job_completes: true, output_equivalent: true, max_task_retries: 1}
+  observations: One failed task attempt, no failed job, identical output.
+task-near-retry-limit:
+  title: A task succeeds on its last allowed attempt
+  purpose: Find out whether the job still completes when three of four attempts fail.
+  instrumentation: none, the returned DataFrame is instrumented
+  fault: {type: task_failure, failure_mode: transient, max_failures: 3}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: Three failed attempts of one task.
+  limitations: Needs spark.task.maxFailures of at least 4, for example local[2,4].
+task-persistent-failure:
+  title: A poisoned partition always fails
+  purpose: Check that a permanent task error stops the job with a clear message instead of partial output.
+  instrumentation: none, the returned DataFrame is instrumented
+  fault: {type: task_failure, failure_mode: persistent}
+  hypothesis: {fails_with: "task failure"}
+  observations: The job fails after spark.task.maxFailures attempts.
+task-intermittent-failures:
+  title: Tasks fail at random
+  purpose: Measure retry behaviour when half of the attempts on four partitions fail.
+  instrumentation: none, the returned DataFrame is instrumented
+  fault: {type: task_failure, failure_mode: intermittent, probability: 0.5, partitions: [0, 1, 2, 3]}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: A repeatable, seeded number of failed attempts.
+  limitations: With an unlucky seed a task can fail four times in a row, which is a valid result.
+python-worker-crash:
+  title: A Python worker process dies
+  purpose: Check recovery from a native crash or memory kill of a Python worker.
+  instrumentation: none, the returned DataFrame is instrumented
+  fault: {type: task_failure, kind: worker_crash}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: Spark reports that a Python worker exited unexpectedly and runs the task again.
+result-serialization-failure:
+  title: A task result cannot be serialized
+  purpose: Check how the job reports a serialization error on a worker.
+  instrumentation: none, the returned DataFrame is instrumented
+  fault: {type: task_failure, kind: serialization, failure_mode: persistent}
+  hypothesis: {fails_with: "cannot serialize"}
+  observations: The original error text reaches the driver.
+straggler-task:
+  title: One task is much slower than the others
+  purpose: Measure how one straggler delays the job.
+  instrumentation: none, the returned DataFrame is instrumented
+  fault: {type: task_failure, kind: delay, delay_seconds: 5}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: Run time grows by about the delay.
+  limitations: Speculative execution is off by default and is not visible in local mode.
+executor-loss:
+  title: Tasks of one executor are lost (simulated)
+  purpose: Check that tasks that report an executor loss are repeated.
+  instrumentation: none, the returned DataFrame is instrumented
+  fault: {type: executor_loss, mode: simulation, target_count: 1}
+  hypothesis: {job_completes: true, output_equivalent: true, max_recovery_seconds: 120}
+  observations: Failed task attempts with an executor-loss message.
+  limitations: No executor is removed, so cached blocks and shuffle files survive. Use executor-kill for that.
+executor-kill:
+  title: A real executor is killed
+  purpose: Check that the job survives the loss of an executor with its cached and shuffle data.
+  instrumentation: call ctx.trigger("executor_loss") between two actions to kill at a defined point
+  environment: a local-cluster[2,1,1024] session created for the test
+  permissions: [allow_infrastructure_faults]
+  fault: {type: executor_loss, mode: infrastructure, target_count: 1, schedule: {trigger: manual}}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: The executor disappears, a replacement registers, lost partitions are computed again.
+stage-dependency-interrupted:
+  title: The pipeline stops between two stages
+  purpose: Check that a rerun after an interruption between stages gives the same output.
+  instrumentation: ctx.boundary("between-stages")
+  fault: {type: interruption, target: between-stages, mode: stage_interruption}
+  hypothesis: {recovers: true, output_equivalent: true}
+  observations: The fault run fails at the boundary and the restart completes.
+driver-interruption:
+  title: The driver program stops at a boundary
+  purpose: Check that the pipeline can be restarted from the beginning.
+  instrumentation: ctx.boundary("before-write")
+  fault: {type: interruption, target: before-write}
+  hypothesis: {recovers: true, output_equivalent: true, max_duplicate_rows: 0}
+  observations: Recovery time is about one full run.
+  limitations: The driver process stays alive. Use driver-kill for a real process death.
+driver-kill:
+  title: The driver process is killed
+  purpose: Check that a restarted driver resumes or repeats its work correctly.
+  instrumentation: driver_workload(...), and a job that creates the marker file "halfway"
+  permissions: [allow_environment_faults]
+  fault: {type: driver_kill, marker: halfway}
+  hypothesis: {recovers: true, output_equivalent: true}
+  observations: The child process ends without cleanup and a second process completes the job.
+udf-exception:
+  title: A UDF raises once
+  purpose: Check that a transient UDF error is repeated by Spark.
+  instrumentation: ctx.udf("my_udf", fn)
+  fault: {type: udf, udf: my_udf, kind: exception}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: One failed task attempt with the UDF in its traceback.
+udf-slow:
+  title: A UDF becomes slow
+  purpose: Measure the effect of UDF latency on the run time.
+  instrumentation: ctx.udf("my_udf", fn)
+  fault: {type: udf, udf: my_udf, kind: delay, delay_seconds: 3}
+  hypothesis: {job_completes: true, output_equivalent: true}
+  observations: Run time grows by about the delay.
