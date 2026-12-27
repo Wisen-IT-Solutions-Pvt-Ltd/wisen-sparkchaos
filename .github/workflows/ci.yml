@@ -53,7 +53,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           cache: pip
-      - run: pip install -e ".[test,dashboard,pressure,observability,ai]"
+      - run: pip install -e ".[test,dashboard,pressure,observability,ai]" pytest-github-actions-annotate-failures
       - name: Unit, safety, security and property tests
         run: pytest tests/unit tests/safety tests/security tests/property --cov=wisen_sparkchaos --cov-report=xml --cov-report=term
       - uses: actions/upload-artifact@v4

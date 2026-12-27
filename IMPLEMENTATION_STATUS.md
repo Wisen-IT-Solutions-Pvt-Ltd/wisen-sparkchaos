@@ -1,7 +1,7 @@
 # Implementation status
 
-Version 0.1.0, 27 December 2026. "Tested" means that automated tests ran and passed on the maintainers' machine. The GitHub Actions workflows are written but
-have not run yet.
+Version 0.1.0, 27 December 2026. "Tested" means that automated tests ran and passed on the maintainers' machine. The GitHub Actions workflows first ran on
+27 December 2026: Spark 4.0, Spark 3.5, the examples and Windows passed; some Linux unit tests failed and are being fixed.
 
 ## Working and tested
 
@@ -29,8 +29,8 @@ have not run yet.
 | Dashboard pages | the API is tested; the overview page was looked at once in a browser and has no automated test |
 | 71 scenario templates | all are built and planned by tests; the underlying fault types are executed, but not every template on its own |
 | CI templates for GitLab, Jenkins and Azure | syntax checked, never run |
-| Workflows for CI, docs and release | never run |
-| PySpark 3.5 | the Spark tests passed with 3.5.10 without PyArrow. The Arrow path needs Java 17, which was not available; executor kill was not run. Some runs of `tests/integration/test_data.py` hung until their time limit; the same tests then passed in repeated runs and the cause is unknown |
+| Release workflow | never run |
+| PySpark 3.5 | on GitHub Actions (Linux, Java 17) the Spark tests passed, with PyArrow and executor kill. On Windows with Java 21 they passed with 3.5.10 without PyArrow; the Arrow path needs Java 17. Some runs of `tests/integration/test_data.py` hung until their time limit; the same tests then passed in repeated runs and the cause is unknown |
 
 ## Not implemented
 

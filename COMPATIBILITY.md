@@ -1,6 +1,6 @@
 # Compatibility
 
-| | Declared | Tested locally for 0.1.0 | In the CI matrix (not run yet) |
+| | Declared | Tested locally for 0.1.0 | In the CI matrix |
 |---|---|---|---|
 | Python | 3.10 to 3.13 | see the table below | 3.10, 3.11, 3.12, 3.13 |
 | PySpark | 3.4 or later | 4.0.5; 3.5.10 without Arrow | 4.0, 3.5 (allowed to fail) |
